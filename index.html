@@ -540,6 +540,7 @@ html.ez-lock, html.ez-lock body { overscroll-behavior: none; overflow: hidden; t
 .vt-pic { max-width: 340px; margin: 0 auto; } .vt-svg { width: 100%; height: auto; color: var(--ink); } .vt-tips { margin: 4px 0 4px 1.4em; padding: 0; } .vt-tips li { margin: 2px 0; } .vt-tips li::marker { color: #c2185b; font-weight: 700; } .vt-cue { font-weight: 700; min-height: 1.3em; margin: 2px 0; } .vt-note { font-size: .8rem; margin: 0; }
 .snd-prog { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 6px 0; } .snd-spark { display: block; }
 .snd-grp { grid-column: 1 / -1; font-weight: 700; margin: 6px 0 0; } .snd-try.coach { border-color: #e0962a; }
+.std-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; } #dMeters { margin-top: 8px; } #dNow { margin: 4px 0; }
 .snd-aim { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; } .snd-aim-l { color: var(--muted); } .snd-aim-n { font-size: 1.8rem; }
 .snd-now { font-size: 1.5rem; font-weight: 700; min-height: 1.6em; } .snd-now.on { color: #2e9d5b; } .snd-now.near { color: #c07a12; } .snd-now.off { color: #c9443f; }
 .snd-meters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 8px 0; } .snd-m span { font-size: .85rem; color: var(--muted); } .snd-m b { display: block; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; } .snd-m b i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 5px; transition: width .15s; }
@@ -987,7 +988,7 @@ body[data-screen="home"] .live, body[data-screen="voice"] .live, body[data-scree
   <div class="undo-bar" id="undoBar" hidden><span>Your progress was reset.</span><button id="btnUndo" class="primary small">Undo</button><button id="btnUndoOk" class="small">OK, keep it reset</button></div>
   <div class="home-cards" id="homeCards"></div>
   <div class="row home-foot"><button id="btnEasy" class="small" aria-pressed="false">👋 Easy mode</button><button id="btnStartOver" class="small">Start over (reset my progress)</button></div>
-  <p class="fine build" id="buildTag">Build 2026-11-10 · a path to follow on the slides</p>
+  <p class="fine build" id="buildTag">Build 2026-12-02 · the same feedback in every Lab exercise</p>
 </section>
 
 <!-- YOUR PATH -->
@@ -3438,7 +3439,7 @@ function labRec(id) { return (store.lab || {})[id]; }
 function labSave(id, score, extra) {
   if (!store.lab) store.lab = {};
   const r = store.lab[id] || { best: 0, tries: 0 };
-  r.last = score; r.best = Math.max(r.best, score); r.tries++; r.at = Date.now(); Object.assign(r, extra || {});
+  r.last = score; r.best = Math.max(r.best, score); r.tries++; r.at = Date.now(); Object.assign(r, extra || {}); (r.hist ||= []).push({ at: Date.now(), score: Math.round(score) }); if (r.hist.length > 60) r.hist.shift();
   store.lab[id] = r; recordTry('lab', id, score); sesNote(score); dirty = true; setTimeout(() => checkLevel(), 1500); return r;
 }
 function labBest(L) {
@@ -3476,8 +3477,13 @@ function renderLab() {
     grid.appendChild(b);
   }
 }
+const LAB_TO_SOUND = { onset: 'onset', swell: 'messa', blend: 'siren', breaks: 'siren' };
 function openLab(id, fromPath) {
   const L = LAB.find(x => x.id === id); if (!L || level() < (LAB_LEVEL[id] || 1)) return;
+  if (LAB_TO_SOUND[id] && !(typeof ASSESS !== 'undefined' && ASSESS.on)) {   // one lesson per skill: the coach's version, saved for this exercise too
+    openLab('sound', fromPath); const i = SOUND_TRIES.findIndex(t => t.id === LAB_TO_SOUND[id]); SND.saveAs = id; SND.doneFor = null; sndTry(i);
+    $('#lsTitle').textContent = L.title; return; }
+  if (id === 'sound') SND.saveAs = null;
   D.fromPath = !!fromPath; $('#lsBack').textContent = '← All exercises'; $('#lsBack').hidden = !!fromPath; $('#vfStrip').hidden = id !== 'range';
   D.id = id; D.kind = L.kind;
   if ($('#tab-lab').hidden) { $('#t-lab').click(); }
@@ -3523,7 +3529,8 @@ function dBtns(list) {
 }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function dShow(nodes, again) {
-  const box = $('#dResult'); box.textContent = ''; box.hidden = false; $('#lane').hidden = true;
+  const box = $('#dResult'); box.textContent = ''; box.hidden = false; $('#lane').hidden = true; STD.on = false;
+  const card = stdLabCard(); if (card) { box.appendChild(card); stdRecStop(take => { if (card._hear) card._hear.disabled = !take; }); } else stdRecStop();
   dSet({ step: 'Finished', prompt: 'Results ✓', sub: 'Your results and what to work on are on the right. Each try is saved, so you can watch your score grow.', live: '', prog: -1 });
   for (const n of nodes) box.appendChild(n);
   if (D.id === 'range') { dBtns([{ label: 'Next: sing your first song →', primary: true, fn: () => { closeLab(); startUnitCheck(UNITS[0]); } }, { label: 'Try again', fn: () => { $('#dResult').hidden = true; $('#lane').hidden = false; again(); } }, { label: '← Home', fn: () => { closeLab(); $('#t-home').click(); } }]); return; }
@@ -3532,9 +3539,66 @@ function dShow(nodes, again) {
 }
 function statRow(pairs) { const d = el('div', 'report-top'); for (const [l, v, big] of pairs) { const s = el('div', 'stat'); s.append(el('span', 'label', l), el('span', big ? 'score' : 'val', v)); d.appendChild(s); } return d; }
 function fixCards(items) {
+  D.fixes = items;
   const wrap = el('div', 'fixes');
   for (const f of items) { const d = el('div', 'fix' + (f.good ? ' good' : '')); d.append(el('b', '', f.title), el('span', 'why', f.why)); const t = el('span', 'try'); t.append(el('b', '', 'Try this: '), document.createTextNode(f.tryThis)); d.appendChild(t); wrap.appendChild(d); }
   return wrap;
+}
+
+// ---------- The Pure Tone feedback: the same in every lesson ----------
+// Every Lab exercise shows the same live picture (the green band, your voice drawn green on the note, amber close, red
+// off, the big readout and four meters: on the note, pure tone, steady, and the exercise's own skill) and ends with the
+// same grade card (a letter and score, the four parts as bars, one tip for the weakest, ▶ Hear yourself, and training
+// progress over time). The exercises keep their own logic; this layer is shared, as in Find your sound.
+const STD = { buf: [], all: [], rec: null, take: null, on: false };
+function stdEnsure() {
+  if ($('#dNow')) return; const right = document.querySelector('#drillBox .drill-right'); if (!right) return;
+  const now = el('div', 'snd-now', ''); now.id = 'dNow'; right.insertBefore(now, $('#lane'));
+  const m = el('div', 'snd-meters'); m.id = 'dMeters'; ['note', 'pure', 'steady', 'skill'].forEach(k => { const d = el('div', 'snd-m'); d.dataset.m = k; d.append(el('span', '', ''), el('b', '', '')); d.lastChild.appendChild(el('i')); m.appendChild(d); });
+  $('#lane').after(m);
+}
+const stdCents = (m, tg) => { let c = (m - tg) * 100; return ((c % 1200) + 1800) % 1200 - 600; };   // any octave counts
+function stdLive(o) {
+  stdEnsure(); const nowEl = $('#dNow'), res = $('#dResult'); if (!nowEl) return; const showing = res && res.hidden;
+  nowEl.hidden = !showing; $('#dMeters').hidden = !showing; if (!showing) return;
+  if (!STD.on) { STD.on = true; STD.all = []; STD.buf = []; STD.take = null; }
+  const t = now(), tg = o.target, v = S.voiced && S.midi != null && (now() - (S.lastV || 0)) < 0.2;
+  if (v) { const c = tg != null ? stdCents(S.midi, tg) : null, s = { t, c, pur: S.purity, stab: S.stab, m: S.midi }; STD.buf.push(s); STD.all.push(s); if (!STD.rec) stdRecStart(); }
+  else STD.buf.push({ t, c: null }); while (STD.buf.length && STD.buf[0].t < t - 1.5) STD.buf.shift();
+  if (v) { const c = tg != null ? Math.round(stdCents(S.midi, tg)) : null; nowEl.textContent = '♪ ' + nameOf(Math.round(S.midi)) + (c == null ? '' : Math.abs(c) <= TOL ? ' · on the note ✓' : ' · ' + Math.abs(c) + '¢ ' + (c > 0 ? 'sharp ↓' : 'flat ↑'));
+    nowEl.className = 'snd-now ' + (c == null ? '' : Math.abs(c) <= TOL ? 'on' : Math.abs(c) <= 50 ? 'near' : 'off'); }
+  else if (tg != null) { nowEl.textContent = 'Sing ♪ ' + nameOf(tg); nowEl.className = 'snd-now'; }
+  const vv = STD.buf.filter(x => x.c !== null || x.m != null), lab = (LAB.find(x => x.id === D.id) || {}).title || 'Skill';
+  const set = (k, label, x) => { const d = document.querySelector('#dMeters [data-m="' + k + '"]'); if (!d) return; d.firstChild.textContent = label; d.querySelector('i').style.width = Math.round(100 * clamp(x)) + '%'; };
+  const noteV = tg != null ? (vv.length ? vv.filter(x => x.c != null && Math.abs(x.c) <= TOL).length / vv.length : 0) : vv.length / Math.max(1, STD.buf.length);
+  set('note', tg != null ? 'On the note' : 'Heard', noteV);
+  set('pure', 'Pure tone', vv.length ? clamp((mean(vv.map(x => x.pur || 0)) - 30) / 60) : 0);
+  set('steady', 'Steady', vv.length ? clamp(mean(vv.map(x => x.stab || 0))) : 0);
+  set('skill', o.skillName || lab.replace(/:.*/, ''), o.skill != null ? o.skill : noteV);
+}
+function stdRecStart() { try { if (typeof MediaRecorder === 'undefined' || !ac || !analyser) return; if (!recDest) { recDest = ac.createMediaStreamDestination(); analyser.connect(recDest); } const mr = new MediaRecorder(recDest.stream), r = { mr, parts: [] }; STD.rec = r; mr.ondataavailable = e => { if (e.data && e.data.size) r.parts.push(e.data); }; mr.start(250); } catch (e) { STD.rec = null; } }
+function stdRecStop(done) { const r = STD.rec; STD.rec = null; if (!r) return done && done(null); r.mr.onstop = async () => { try { const blob = new Blob(r.parts, { type: r.mr.mimeType || 'audio/webm' }); STD.take = await ac.decodeAudioData(await blob.arrayBuffer()); } catch (e) { STD.take = null; } done && done(STD.take); }; try { r.mr.stop(); } catch (e) {} }
+function stdHear() { if (!STD.take) return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = STD.take; g.gain.value = 1.5; s.connect(g); g.connect(ac.destination); s.start(); }
+// the grade card: the same everywhere
+function stdCard({ score, parts, labels, facts, tip, prog, hear }) {
+  const card = el('div', 'std-card'); card.dataset.card = 'grade';
+  const head = el('div', 'snd-gh'); head.append(el('b', 'snd-letter g' + sndGrade(score), sndGrade(score)), el('b', 'snd-score', String(score)), el('span', '', ' / 100' + (facts ? ' · ' + facts : ''))); card.appendChild(head);
+  const bars = el('div', 'snd-meters done'); Object.entries(parts).forEach(([k, v]) => { const m = el('div', 'snd-m'); m.append(el('span', '', (labels[k] || k) + ' ' + v), el('b', '', '')); const b = el('i'); b.style.width = v + '%'; m.lastChild.appendChild(b); bars.appendChild(m); }); card.appendChild(bars);
+  if (tip) card.appendChild(el('p', 'snd-tip', '💡 ' + tip));
+  const row = el('div', 'row'); if (hear) { const h = el('button', 'small', '▶ Hear yourself'); h.dataset.act = 'std-hear'; h.disabled = !STD.take; h.onclick = stdHear; row.appendChild(h); card._hear = h; } card.appendChild(row);
+  if (prog && prog.n >= 2) { const p = el('div', 'snd-prog'); p.innerHTML = '<b>📈 Your training</b> <span>first ' + prog.first + ' → best ' + prog.best + (prog.best > prog.first ? ' (+' + (prog.best - prog.first) + ')' : '') + ' · ' + prog.n + ' tries over ' + prog.days + ' day' + (prog.days > 1 ? 's' : '') + '</span>' + sndSpark(prog.h); card.appendChild(p); }
+  return card;
+}
+// a Lab exercise just finished (dShow): its grade card on top, built from what was heard during it
+function stdLabCard() {
+  const r = labRec(D.id); if (!r || r.last == null) return null; const all = STD.all, tg = all.some(x => x.c != null), L = LAB.find(x => x.id === D.id) || {};
+  const parts = {}; if (all.length >= 8) { parts.note = Math.round(100 * (tg ? all.filter(x => x.c != null && Math.abs(x.c) <= TOL).length / all.length : 1)); parts.pure = Math.round(100 * clamp((mean(all.map(x => x.pur || 0)) - 30) / 60)); parts.steady = Math.round(100 * clamp(mean(all.map(x => x.stab || 0)))); }
+  parts.skill = Math.round(r.last);
+  const labels = { note: tg ? 'On the note' : 'Heard', pure: 'Pure tone', steady: 'Steady', skill: (L.title || 'Skill').replace(/:.*/, '') };
+  const weakest = Object.entries(parts).filter(([k]) => k !== 'skill').sort((a, b) => a[1] - b[1])[0], f = (D.fixes || []).find(x => !x.good);
+  const tip = f ? f.title + '. ' + f.tryThis : weakest && weakest[1] < 70 ? { note: 'Hear the note first, hum it, then sing it: watch your line turn green.', pure: 'Make it cleaner: less push, more breath flow, a relaxed jaw.', steady: 'Breathe low first, then let the air flow evenly to the end.' }[weakest[0]] : 'Lovely. Keep it up, and try it a little higher or longer next time.';
+  const h = (r.hist || []), prog = h.length ? { first: h[0].score, best: Math.max(...h.map(x => x.score)), n: h.length, days: new Set(h.map(x => new Date(x.at).toDateString())).size, h } : null;
+  return stdCard({ score: Math.round(r.last), parts, labels, facts: '', tip, prog, hear: true });
 }
 
 // Pitch lane: the last 6 seconds of your pitch against a target band.
@@ -3569,8 +3633,8 @@ function drawLane(o) {
     x.fillStyle = C.ink; x.textAlign = 'right'; x.fillText((gl ? '🎵 ' + nameOf(o.target) + ' playing: match it' : 'target ' + nameOf(o.target)), w - 6 * d, Y(o.target) - 12 * d); x.textAlign = 'start';
   }
   for (const k of marks) { x.strokeStyle = C.accent; x.lineWidth = 2 * d; x.beginPath(); x.moveTo(left, Y(k.m)); x.lineTo(w, Y(k.m)); x.stroke(); x.fillStyle = C.accent; x.textAlign = 'right'; x.fillText(k.label, w - 6 * d, Y(k.m) - 10 * d); x.textAlign = 'start'; }
-  const col = p => o.target != null ? (Math.abs(p.m - o.target) * 100 <= (o.tol || TOL) ? C.good : C.warn) : mixPurity(p.p);
-  for (const p of pts) { x.fillStyle = col(p); x.beginPath(); x.arc(X(p.t), Y(p.m), (1.6 + clamp((p.p - 50) / 40) * 2) * d, 0, Math.PI * 2); x.fill(); }
+  const col = p => o.target != null ? (Math.abs(p.m - o.target) * 100 <= (o.tol || TOL) ? '#2e9d5b' : Math.abs(p.m - o.target) * 100 <= 50 ? '#e0962a' : '#d9534f') : mixPurity(p.p);
+  x.lineWidth = 3.5 * d; x.lineCap = 'round'; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; if (b.t - a.t > 0.15 || Math.abs(b.m - a.m) > 2) continue; x.strokeStyle = col(b); x.beginPath(); x.moveTo(X(a.t), Y(a.m)); x.lineTo(X(b.t), Y(b.m)); x.stroke(); }
   const last = pts[pts.length - 1];
   if (last && t - last.t < 0.2) { x.fillStyle = col(last); x.beginPath(); x.arc(X(last.t), Y(last.m), 7 * d, 0, Math.PI * 2); x.fill(); }
   if (!pts.length) { x.fillStyle = C.muted; x.textAlign = 'center'; x.fillText(mode === 'idle' ? 'Tap Start to switch the microphone on' : 'Your pitch draws here', (w + left) / 2, h / 2); x.textAlign = 'start'; }
@@ -3964,7 +4028,7 @@ const DRILLS = {
   },
 
   match: {
-    lane: () => ({ target: D.phase === 'intro' || D.phase === 'done' ? null : D.target, tol: TOL }),
+    lane: () => ({ target: D.phase === 'intro' || D.phase === 'done' ? null : D.target, tol: TOL, skillName: 'Finding it', skill: D.phase === 'sing' ? clamp((D.lock || []).length / 48) : null }),
     start() {
       Object.assign(D, { phase: 'intro', rounds: [], n: assessing('match') ? 5 : 8, target: null });
       const ex = $('#dExtra'); ex.textContent = ''; ex.appendChild(guideToggle('Keep the note playing while I sing'));
@@ -4049,7 +4113,7 @@ const DRILLS = {
   },
 
   hold: {
-    lane: () => ({ target: ['listen', 'wait', 'hold'].includes(D.phase) || D.phase === 'ready' ? D.target : null, tol: TOL }),
+    lane: () => ({ target: ['listen', 'wait', 'hold'].includes(D.phase) || D.phase === 'ready' ? D.target : null, tol: TOL, skillName: 'Hold', skill: D.phase === 'hold' ? clamp((now() - D.t0) / (D.holdSecs || 6)) : 0 }),
     notes() { const p = store.profile, z = labZone(); return p ? [p.low, p.high] : [Math.round(z.lo) - 2, Math.round(z.hi) + 2]; },
     noteMap(sel) {
       const [lo, hi] = this.notes(), hs = store.holdNotes || {}, pure = pureSet(), box = el('div', 'nmap');
@@ -4504,7 +4568,7 @@ Object.assign(DRILLS, {
 function labTick(dt, muted) {
   if (!D.id || D.kind !== 'drill' || $('#labStage').offsetParent === null) return;
   DRILLS[D.id].tick(dt, muted);
-  if (!(uiTick & 1)) { const o = DRILLS[D.id].lane(); if (o.ladder) drawLadder(); else if (o.breath) drawBreath(D.t0); else drawLane(o); }
+  if (!(uiTick & 1)) { const o = DRILLS[D.id].lane(); if (o.ladder) drawLadder(); else if (o.breath) drawBreath(D.t0); else drawLane(o); try { stdLive(o); } catch (e) { diag(e, 'feedback'); } }
 }
 $('#lsBack').onclick = closeLab;
 // ---------- Levels ----------
@@ -7160,7 +7224,8 @@ function sndScore(tr, sm, base) {
   const f = sndFacts(tr, v, ms, med, P, base, home);
   const out = { score, parts: P, facts: f, heard: true, med };
   if (tr.id === 'base') Object.assign(out, { med, rms: mean(v.map(x => x.rms)), bright: mean(v.map(x => x.bright)), twang: mean(v.map(x => x.twang)), air: mean(v.map(x => x.air)), share: mean(v.map(x => x.share || 0)) });
-  if (tr.id === 'low') out.low = pct(ms, 0.1); if (tr.id === 'climb') { out.top = pct(ms, 0.95); out.bottom = pct(ms, 0.05); } if (tr.id === 'falsetto' || tr.id === 'belt' || tr.id === 'howl') out.top = med;
+  if (tr.id === 'low') out.low = pct(ms, 0.1); if (tr.id === 'climb') { out.top = pct(ms, 0.95); out.bottom = pct(ms, 0.05); }
+  if (tr.id === 'siren') { const f = sndFlips(v)[0]; if (f) { out.breakAt = f.at; out.breakSize = f.size; } } if (tr.id === 'falsetto' || tr.id === 'belt' || tr.id === 'howl') out.top = med;
   return out;
 }
 // clean starts: each time the voice comes in after a gap, how quickly it's on the note (within 50¢), whether air comes
@@ -7182,12 +7247,18 @@ function sndSwell(tr, v) {
   const drift = loud.length && soft.length ? Math.abs(medArr(loud) - medArr(soft)) * 100 : 0;
   return { colour: 0.4 * clamp(range / 12) + 0.4 * clamp(corr) + 0.2 * clamp(1 - drift / 60), range, drift, corr };
 }
-function sndJumps(v) { let j = 0; for (let i = 1; i < v.length; i++) if (v[i].t - v[i - 1].t < 0.08 && Math.abs(v[i].m - v[i - 1].m) > 2.5) j++; return j; }
+// flips: where the voice jumps more than a slide can, over a tenth of a second (a voice flips within about that), but not
+// an octave slip of the pitch reading; one flip at a time
+function sndFlips(v) { const out = []; let k = 0, last = -9;
+  for (let i = 0; i < v.length; i++) { while (k < i && v[i].t - v[k].t > 0.1) k++; if (k === i || v[i].t - v[k].t < 0.05) continue; const d = v[i].m - v[k].m;
+    if (Math.abs(d) > 1.7 && Math.abs(d) < 7 && v[i].t - last > 0.35) { out.push({ at: (v[i].m + v[k].m) / 2, size: +Math.abs(d).toFixed(1), t: v[i].t }); last = v[i].t; } }
+  return out; }
+function sndJumps(v) { return sndFlips(v).length; }
 function sndFacts(tr, v, ms, med, P, base, home) {
   const n = m => nameOf(Math.round(m));
   switch (tr.id) {
     case 'base': return 'Your easy note: ' + n(med) + '.';
-    case 'siren': { const j = sndJumps(v); return 'A siren of ' + Math.round(pct(ms, 0.95) - pct(ms, 0.05)) + ' semitones, ' + n(pct(ms, 0.05)) + ' to ' + n(pct(ms, 0.95)) + (j ? ', with ' + (j === 1 ? 'a flip' : j + ' flips') + ' at the break' : ', smooth through the break') + '.'; }
+    case 'siren': { const fl = sndFlips(v), j = fl.length, at = fl.length ? fl[0].at : null; return 'A siren of ' + Math.round(pct(ms, 0.95) - pct(ms, 0.05)) + ' semitones, ' + n(pct(ms, 0.05)) + ' to ' + n(pct(ms, 0.95)) + (j ? ', with ' + (j === 1 ? 'a flip' : j + ' flips') + ' at the break (around ' + n(at) + ': your break)' : ', smooth through the break') + '.'; }
     case 'onset': { const os = sndOnsets(tr, v, base), c = os.filter(o => o.why === 'clean').length, w = { slid: 'slid up into the note', breathy: 'breathy (an “h” before it)', hard: 'too hard a bang' }, bad = os.filter(o => o.why !== 'clean');
       return os.length + ' start' + (os.length === 1 ? '' : 's') + ': ' + c + ' clean' + (bad.length ? ', ' + bad.map(o => w[o.why]).filter((x, i, a) => a.indexOf(x) === i).map(x => bad.filter(o => w[o.why] === x).length + ' ' + x).join(', ') : '') + '.'; }
     case 'messa': { const sw = sndSwell(tr, v); return 'A swell of ' + Math.round(sw.range) + ' dB' + (sw.corr > 0.6 ? ', a good wave shape' : sw.corr > 0.3 ? ', a bit uneven' : ', not much of a wave yet') + '; the pitch moved ' + Math.round(sw.drift) + '¢ between soft and loud' + (sw.drift <= 20 ? ' (steady: well done)' : '') + '.'; }
@@ -7465,7 +7536,7 @@ function sndList() {
 function sndTry(i) {
   const tr = SOUND_TRIES[i]; if (!tr) return sndResult(); SND.gen++; SND.cur = null;
   const st = $('#sndStage'); st.textContent = ''; const r = ((store.sound ||= { tries: {} }).tries ||= {});
-  if (tr.id !== 'base' && !r.base) { toast('First your easy voice: everything is measured against it.'); return sndTry(0); }
+  if (tr.id !== 'base' && !r.base && !SND.saveAs) { toast('First your easy voice: everything is measured against it.'); return sndTry(0); }
   SND.base = r.base || null; SND.i = i;
   const target = sndTarget(tr), to = sndTo(tr);
   st.append(el('h4', '', tr.ic + ' ' + (tr.id === 'base' ? 'Start' : i + ' of ' + (SOUND_TRIES.length - 1)) + ' · ' + tr.name), el('p', '', tr.how));
@@ -7502,6 +7573,8 @@ function sndShowGrade(tr, i, out) {
   const r = store.sound.tries, res = $('#sndGrade'); res.textContent = ''; const go = document.querySelector('[data-act="snd-start"]');
   ((store.sound.attempts ||= {})[tr.id] ||= []).push(out.heard ? out.score : 0); if (store.sound.attempts[tr.id].length > 8) store.sound.attempts[tr.id].shift();
   if (out.heard && tr.id !== 'base') { const H = ((store.sound.hist ||= {})[tr.id] ||= []); H.push({ at: Date.now(), score: out.score }); if (H.length > 60) H.shift(); }
+  if (out.heard && tr.id === 'siren' && out.breakAt != null && !realStore) store.voiceBreak = { m: Math.round(out.breakAt), size: out.breakSize, at: Date.now() };   // where your voice flips: remembered
+  if (out.heard && SND.saveAs) { labSave(SND.saveAs, out.score); SND.doneFor = SND.saveAs; }
   if (out.heard) { if (tr.id === 'base') { r.base = out; SND.base = out; } else if (!r[tr.id] || out.score >= r[tr.id].score) r[tr.id] = { score: out.score, parts: out.parts, facts: out.facts, top: out.top, low: out.low, bottom: out.bottom, at: Date.now() }; }
   dirty = true; save(); sndList();
   if (!out.heard) { res.appendChild(el('p', 'snd-facts', '🤔 ' + out.facts)); if (go) go.textContent = '🎤 Try again'; return; }
@@ -8041,7 +8114,7 @@ function sesBegin() {
   if (b.k === 'warm') { SES.warmList = b.list; openLab('warmup', true); $('#t-lab').click(); setTimeout(() => SES.on && DRILLS.warmup.go(0), 300); }
   else if (b.k === 'skill') {
     const u = UNITS.find(x => x.id === b.unit), c = unitCheckNow(u);
-    if (c.lab) { openLab(c.lab, true); $('#t-lab').click(); if (DRILLS[c.lab]) clickStart(); else setTimeout(() => SES.on && startRun(), 500); }
+    if (c.lab) { openLab(c.lab, true); $('#t-lab').click(); if (LAB_TO_SOUND[c.lab]) setTimeout(() => { const g = document.querySelector('[data-act="snd-start"]'); if (g && SES.on) g.click(); }, 400); else if (DRILLS[c.lab]) clickStart(); else setTimeout(() => SES.on && startRun(), 500); }
     else { singSongId(c.kind === 'u1' ? u.song : c.id === '*' ? null : c.id); setTimeout(() => SES.on && startRun(), 500); }
   } else if (b.k === 'song') { singSongId(b.song); setTimeout(() => SES.on && startRun(), 500); }
   else if (b.k === 'ear') { openLab('match', true); $('#t-lab').click(); D.n = 3; clickStart(); }
@@ -8050,7 +8123,7 @@ function sesBegin() {
 function sesActivityDone(b) {
   if (now() - SES.started < 1.5) return false;
   if (b.k === 'warm' || b.k === 'ear') return D.phase === 'done';
-  if (b.k === 'skill') { const c = unitCheckNow(UNITS.find(x => x.id === b.unit)); return c.lab && DRILLS[c.lab] ? D.phase === 'done' : G.run === 'done'; }
+  if (b.k === 'skill') { const c = unitCheckNow(UNITS.find(x => x.id === b.unit)); return c.lab && LAB_TO_SOUND[c.lab] ? SND.doneFor === c.lab : c.lab && DRILLS[c.lab] ? D.phase === 'done' : G.run === 'done'; }
   return G.run === 'done';
 }
 const sesUsed = b => (b.used || 0) + (SES.paused ? 0 : now() - (b.resumed || b.t0));

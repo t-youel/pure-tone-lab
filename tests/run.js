@@ -529,53 +529,84 @@ function expect(cond, msg) { if (!cond) throw new Error(msg); }
     expect(after.comfort === 4 && after.starred && after.ids === 'a,b,d,e' && pruned.n === 1 && pruned.ids === 'a,b,d,e', JSON.stringify({ after, pruned }));
   });
 
-  await test('Tone tools: gentle onsets score a clean start; the unit checks point to the new drills', async page => {
+  await test('The same feedback in every Lab exercise: Steady hold and Pitch match show the big readout and the four meters while you sing, and end with the standard grade card (letter, score, four parts, one tip, Hear yourself, training progress)', async page => {
     await voice(page); await setLevel(page, 10);
-    await page.evaluate(() => { store.profile = { low: 43, high: 64, natural: 50, type: 'Baritone', zlo: 45, zhi: 61 }; openLab('onset'); });
-    await page.click('#dBtns >> text=▶ Start');
-    await page.evaluate(() => { setInterval(() => { V.on = D.phase === 'att' || D.phase === 'wait'; if (D.target != null) V.m = D.target; }, 20); });
-    await page.waitForFunction(() => D.phase === 'done', null, { timeout: 40000 });
-    const r = await page.evaluate(() => ({ best: labBestOf('onset'), kinds: D.res.map(x => x.kind).join(), u3: UNITS[2].check.lab, u7: UNITS.find(u => u.id === 'u7').check.lab, u8: UNITS.find(u => u.id === 'u8').check.lab, u9: UNITS.find(u => u.id === 'u9').check.lab }));
-    expect(r.best >= 70 && r.u3 === 'onset' && r.u7 === 'breaks' && r.u8 === 'blend' && r.u9 === 'swell', JSON.stringify(r));
+    await page.evaluate(() => { store.profile = { low: 43, high: 64, natural: 50, type: 'Baritone', zlo: 45, zhi: 61 }; store.lab = {}; save();
+      setInterval(() => { if (D.id === 'hold') { V.on = ['wait', 'hold'].includes(D.phase); V.m = D.target; } else if (D.id === 'match') { V.on = D.phase === 'sing'; V.m = D.target - 0.1; } }, 20); openLab('hold'); });
+    const holdOnce = async () => { await page.click('#dBtns >> text=▶ Start'); await page.waitForFunction(() => D.phase === 'hold' && now() - D.t0 > 2, null, { timeout: 15000 });
+      const live = await page.evaluate(() => ({ now: $('#dNow').textContent, meters: [...document.querySelectorAll('#dMeters .snd-m span')].map(x => x.textContent).join('|'), bars: [...document.querySelectorAll('#dMeters i')].map(i => parseInt(i.style.width) || 0) }));
+      await page.waitForFunction(() => D.phase === 'done', null, { timeout: 20000 }); await page.waitForTimeout(600);
+      const card = await page.evaluate(() => { const c = $('#dResult [data-card="grade"]'); return c && { first: $('#dResult').firstElementChild === c, letter: c.querySelector('.snd-letter').textContent, parts: [...c.querySelectorAll('.snd-m span')].map(x => x.textContent), tip: (c.querySelector('.snd-tip') || {}).textContent || '', hear: !!c.querySelector('[data-act="std-hear"]'), prog: (c.querySelector('.snd-prog') || {}).textContent || '' }; });
+      return { live, card }; };
+    const h1 = await holdOnce(); await page.click('#dBtns >> text=Try again'); await page.waitForTimeout(300); const h2 = await holdOnce();
+    await page.evaluate(() => { const c = $('#celebrate'); if (c) c.remove(); closeLab(); openLab('match'); }); await page.click('#dBtns >> text=▶ Start');   // two A holds pass a unit: its celebration is closed first
+    await page.waitForFunction(() => D.phase === 'sing', null, { timeout: 15000 }); await page.waitForTimeout(400); const mlive = await page.evaluate(() => ({ now: $('#dNow').textContent, skill: document.querySelector('#dMeters [data-m="skill"] span').textContent }));
+    await page.waitForFunction(() => D.phase === 'done', null, { timeout: 90000 }); await page.waitForTimeout(500);
+    const mcard = await page.evaluate(() => !!$('#dResult [data-card="grade"] .snd-letter'));
+    expect(/on the note ✓/.test(h1.live.now) && h1.live.meters === 'On the note|Pure tone|Steady|Hold' && h1.live.bars[0] > 60 && h1.card && h1.card.first && /^[ABCD–]$/.test(h1.card.letter) && h1.card.parts.length === 4 && h1.card.tip.length > 10 && h1.card.hear
+      && /first \d+ → best \d+/.test(h2.card.prog) && /♪/.test(mlive.now) && mlive.skill === 'Finding it' && mcard, JSON.stringify({ h1, h2: h2.card, mlive, mcard }));
   });
 
-  await test('Tone tools: the break finder spots a sudden jump in a siren and remembers it', async page => {
+  await test('One lesson per skill: Gentle onsets opens the coach’s Clean starts (the standard screen and grade), and its grade counts for the unit; the unit checks still point to the same exercises', async page => {
     await voice(page); await setLevel(page, 10);
-    await page.evaluate(() => { openLab('breaks'); });
-    await page.click('#dBtns >> text=Start the siren');
-    // a slow siren from A2 up to D4 that flips by 2 semitones around F3
-    await page.evaluate(() => { const t0 = performance.now(); setInterval(() => { const e = (performance.now() - t0) / 1000 - 0.4; V.on = D.phase === 'run' && e > 0 && e < 8; const m = 45 + e * 2; V.m = m < 53 ? m : m + 2; }, 20); });
-    await page.waitForFunction(() => D.phase === 'done', null, { timeout: 20000 });
-    const r = await page.evaluate(() => ({ br: store.voiceBreak, best: labBestOf('breaks'), head: $('.cheer-big').textContent, svg: !!$('#dResult .siren-svg') }));
-    expect(r.br && Math.abs(r.br.m - 54) <= 1 && r.br.size >= 1.5 && r.best > 0 && /break is around/.test(r.head) && r.svg, JSON.stringify(r));
+    await page.evaluate(() => { store.profile = { low: 43, high: 64, natural: 50, type: 'Baritone', zlo: 45, zhi: 61 }; store.sound = null; openLab('onset'); });
+    await page.evaluate(() => { window.singer = mode => { clearInterval(window.sgi); window.sgi = setInterval(() => { const id = SND.cur, tr = SOUND_TRIES.find(x => x.id === id), t = (performance.now() - (SND.curAt || 0)) / 1000 - 3.4; V.vol = 1;
+        if (!tr || t < 0) { V.on = false; return; } V.on = true; V.wave = [1, .2, .08];
+        if (id === 'onset') { V.on = ONSET_AT.some(([a, b]) => t >= a && t <= b); V.m = sndTarget(tr); }
+        else if (id === 'messa') { V.m = sndTarget(tr); V.vol = 0.12 + 0.88 * (1 - Math.abs(t / tr.secs * 2 - 1)); }
+        else if (id === 'siren') { const p = sndPath(tr, t), [a] = sndPathEnds(tr); V.m = mode === 'flip' ? (p >= a + 8 ? p + 2 : p) : mode === 'jumpy' ? p + (Math.floor(t / 0.5) % 2 ? 3 : 0) : p; } }, 20); }; });
+    const shown = await page.evaluate(() => ({ title: $('#lsTitle').textContent, try: SOUND_TRIES[SND.i].id, go: !!$('[data-act="snd-start"]') }));
+    await page.evaluate(() => singer()); await page.click('[data-act="snd-start"]');
+    await page.waitForFunction(() => $('#sndGrade .snd-gh'), null, { timeout: 30000 });
+    const r = await page.evaluate(() => ({ best: labBestOf('onset'), facts: $('#sndGrade .snd-gh').textContent, u3: UNITS[2].check.lab, u7: UNITS.find(u => u.id === 'u7').check.lab, u8: UNITS.find(u => u.id === 'u8').check.lab, u9: UNITS.find(u => u.id === 'u9').check.lab }));
+    expect(/Gentle onsets/.test(shown.title) && shown.try === 'onset' && shown.go && r.best >= 70 && /4 clean/.test(r.facts) && r.u3 === 'onset' && r.u7 === 'breaks' && r.u8 === 'blend' && r.u9 === 'swell', JSON.stringify({ shown, r }));
   });
 
-  await test('Tone tools: blend scores a smooth siren through the break higher than a jumpy one', async page => {
+  await test('One lesson per skill: the Break finder opens the Sirens; a siren that flips finds your break and remembers it, and counts for the unit', async page => {
     await voice(page); await setLevel(page, 10);
-    const run = async jump => {
-      await page.evaluate(() => { store.voiceBreak = { m: 55, size: 2 }; closeLab(); openLab('blend'); });
-      await page.click('#dBtns >> text=▶ Start');
-      await page.evaluate(j => { clearInterval(window.bi); const t0 = performance.now(); window.bi = setInterval(() => { const e = (performance.now() - t0) / 1000; V.on = D.phase === 'run' && e < 12; const ph = (e % 4) / 4, m = 50 + 10 * (ph < 0.5 ? ph * 2 : 2 - ph * 2); V.m = j && m > 55 ? m + 2 : m; }, 20); }, jump);
-      await page.waitForFunction(() => D.phase === 'done', null, { timeout: 25000 });
-      return page.evaluate(() => labRec('blend').last);
-    };
-    const smooth = await run(false), jumpy = await run(true);
+    await page.evaluate(() => { store.profile = { low: 43, high: 64, natural: 50, type: 'Baritone', zlo: 45, zhi: 61 }; store.sound = null; store.voiceBreak = null; openLab('breaks'); });
+    await page.evaluate(() => { window.singer = mode => { clearInterval(window.sgi); window.sgi = setInterval(() => { const id = SND.cur, tr = SOUND_TRIES.find(x => x.id === id), t = (performance.now() - (SND.curAt || 0)) / 1000 - 3.4; V.vol = 1;
+        if (!tr || t < 0) { V.on = false; return; } V.on = true; V.wave = [1, .2, .08];
+        if (id === 'onset') { V.on = ONSET_AT.some(([a, b]) => t >= a && t <= b); V.m = sndTarget(tr); }
+        else if (id === 'messa') { V.m = sndTarget(tr); V.vol = 0.12 + 0.88 * (1 - Math.abs(t / tr.secs * 2 - 1)); }
+        else if (id === 'siren') { const p = sndPath(tr, t), [a] = sndPathEnds(tr); V.m = mode === 'flip' ? (p >= a + 8 ? p + 2 : p) : mode === 'jumpy' ? p + (Math.floor(t / 0.5) % 2 ? 3 : 0) : p; } }, 20); }; });
+    await page.evaluate(() => singer('flip')); await page.click('[data-act="snd-start"]');
+    await page.waitForFunction(() => $('#sndGrade .snd-gh'), null, { timeout: 30000 });
+    const r = await page.evaluate(() => { const tr = SOUND_TRIES.find(x => x.id === 'siren'); return { br: store.voiceBreak, want: sndPathEnds(tr)[0] + 9, best: labBestOf('breaks'), facts: $('#sndGrade .snd-gh').textContent, title: $('#lsTitle').textContent }; });
+    expect(r.br && Math.abs(r.br.m - r.want) <= 1.5 && r.br.size >= 1.5 && r.best > 0 && /your break/.test(r.facts) && /Break finder/.test(r.title), JSON.stringify(r));
+  });
+
+  await test('One lesson per skill: Blend opens the Sirens; a smooth siren along the path scores higher than a jumpy one, and counts for the unit', async page => {
+    await voice(page); await setLevel(page, 10);
+    await page.evaluate(() => { store.profile = { low: 43, high: 64, natural: 50, type: 'Baritone', zlo: 45, zhi: 61 }; store.sound = null; });
+    await page.evaluate(() => { window.singer = mode => { clearInterval(window.sgi); window.sgi = setInterval(() => { const id = SND.cur, tr = SOUND_TRIES.find(x => x.id === id), t = (performance.now() - (SND.curAt || 0)) / 1000 - 3.4; V.vol = 1;
+        if (!tr || t < 0) { V.on = false; return; } V.on = true; V.wave = [1, .2, .08];
+        if (id === 'onset') { V.on = ONSET_AT.some(([a, b]) => t >= a && t <= b); V.m = sndTarget(tr); }
+        else if (id === 'messa') { V.m = sndTarget(tr); V.vol = 0.12 + 0.88 * (1 - Math.abs(t / tr.secs * 2 - 1)); }
+        else if (id === 'siren') { const p = sndPath(tr, t), [a] = sndPathEnds(tr); V.m = mode === 'flip' ? (p >= a + 8 ? p + 2 : p) : mode === 'jumpy' ? p + (Math.floor(t / 0.5) % 2 ? 3 : 0) : p; } }, 20); }; });
+    const run = async mode => { await page.evaluate(() => { closeLab(); openLab('blend'); }); await page.evaluate(m => singer(m), mode); await page.click('[data-act="snd-start"]');
+      await page.waitForFunction(() => $('#sndGrade .snd-gh'), null, { timeout: 30000 }); return page.evaluate(() => labRec('blend').last); };
+    const smooth = await run('smooth'), jumpy = await run('jumpy');
     expect(smooth >= 70 && jumpy < smooth - 15, JSON.stringify({ smooth, jumpy }));
   });
 
-  await test('Tone tools: swell rewards soft-loud-soft with steady pitch; exhale measures a long even hiss', async page => {
+  await test('One lesson per skill: Swell opens the coach’s Messa di voce (soft-loud-soft, the pitch held), counting for the unit; Exhale (its own exercise) measures a long even hiss and shows the standard grade card', async page => {
     await voice(page); await setLevel(page, 10);
-    await page.evaluate(() => { store.profile = { low: 43, high: 64, natural: 50, type: 'Baritone', zlo: 45, zhi: 61 }; openLab('swell'); });
-    await page.click('#dBtns >> text=▶ Start');
-    await page.evaluate(() => { window.swIv = setInterval(() => { V.on = ['wait', 'hold'].includes(D.phase); V.m = D.target; const e = D.phase === 'hold' ? now() - D.t0 : 0; V.vol = 0.08 + 0.92 * Math.max(0, 1 - Math.abs(e - 4) / 4); }, 20); });
-    await page.waitForFunction(() => D.phase === 'done', null, { timeout: 25000 });
-    const sw = await page.evaluate(() => labRec('swell').last);
-    await page.evaluate(() => { clearInterval(window.swIv); closeLab(); V.vol = 1; openLab('exhale'); });   // stop the swell singer, or it keeps silencing the hiss
+    await page.evaluate(() => { store.profile = { low: 43, high: 64, natural: 50, type: 'Baritone', zlo: 45, zhi: 61 }; store.sound = null; openLab('swell'); });
+    await page.evaluate(() => { window.singer = mode => { clearInterval(window.sgi); window.sgi = setInterval(() => { const id = SND.cur, tr = SOUND_TRIES.find(x => x.id === id), t = (performance.now() - (SND.curAt || 0)) / 1000 - 3.4; V.vol = 1;
+        if (!tr || t < 0) { V.on = false; return; } V.on = true; V.wave = [1, .2, .08];
+        if (id === 'onset') { V.on = ONSET_AT.some(([a, b]) => t >= a && t <= b); V.m = sndTarget(tr); }
+        else if (id === 'messa') { V.m = sndTarget(tr); V.vol = 0.12 + 0.88 * (1 - Math.abs(t / tr.secs * 2 - 1)); }
+        else if (id === 'siren') { const p = sndPath(tr, t), [a] = sndPathEnds(tr); V.m = mode === 'flip' ? (p >= a + 8 ? p + 2 : p) : mode === 'jumpy' ? p + (Math.floor(t / 0.5) % 2 ? 3 : 0) : p; } }, 20); }; });
+    await page.evaluate(() => singer()); await page.click('[data-act="snd-start"]');
+    await page.waitForFunction(() => $('#sndGrade .snd-gh'), null, { timeout: 30000 });
+    const sw = await page.evaluate(() => ({ last: labRec('swell').last, try: SOUND_TRIES[SND.i].id }));
+    await page.evaluate(() => { clearInterval(window.sgi); closeLab(); V.vol = 1; openLab('exhale'); });
     await page.click('#dBtns >> text=▶ Start');
     await page.evaluate(() => { V.osc = false; V.noise = 0.2; setInterval(() => { V.on = D.phase === 'out' && D.on < 15; }, 20); });
     await page.waitForFunction(() => D.phase === 'done', null, { timeout: 120000 });
-    const ex = await page.evaluate(() => ({ last: labRec('exhale').last, rounds: D.rounds.map(r => r.secs.toFixed(0)).join() }));
-    expect(sw >= 60 && ex.last >= 70 && ex.rounds === '15,15', JSON.stringify({ sw, ex }));
+    const ex = await page.evaluate(() => ({ last: labRec('exhale').last, rounds: D.rounds.map(r => r.secs.toFixed(0)).join(), card: !!$('#dResult [data-card="grade"]') }));
+    expect(sw.try === 'messa' && sw.last >= 60 && ex.last >= 70 && ex.rounds === '15,15' && ex.card, JSON.stringify({ sw, ex }));
   });
 
   await test('Checkpoint A has two parts: the scale and echoing a new melody heard once', async page => {
