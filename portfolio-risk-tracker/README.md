@@ -19,7 +19,7 @@ A Google Colab notebook that describes in plain English where a portfolio's risk
 4. Check the holdings table it prints. Anything marked **LEFT OUT** (individual bonds/CDs by CUSIP, options, symbols Yahoo can't find) can be included by adding a stand-in fund to `CONFIG["fidelity"]["proxies"]`, e.g. `{"912797XX1": "SHV"}`.
 
 Details:
-* **Groups** (`CONFIG["groups"]`) combine holdings into sleeves, e.g. `{"AI & semis": ["SOXX", "AIQ"]}`. Each sleeve is measured from its members' own prices, weighted by value, and a member joins when it starts trading. `small_holdings` sweeps positions below a share (e.g. 1%) into a group, so a portfolio with 100+ positions stays readable.
+* **Groups** (`CONFIG["groups"]`) combine holdings into sleeves, e.g. `{"Tech": ["QQQ", "SMH"]}`. Each sleeve is measured from its members' own prices, weighted by value, and a member joins when it starts trading. `small_holdings` sweeps positions below a share (e.g. 1%) into a group, so a portfolio with 100+ positions stays readable.
 * The same holding in several accounts is merged.
 * Money-market and cash positions (SPAXX, FDRXX, …) count as zero-risk cash, and so does "Pending Activity" by default.
 * `accounts` limits the import to some accounts, by name or by the last 4 digits of the account number.
