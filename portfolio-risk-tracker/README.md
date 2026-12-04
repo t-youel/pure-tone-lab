@@ -8,13 +8,27 @@ A Google Colab notebook that describes in plain English where a portfolio's risk
 
 ## Run it
 1. Click the badge above, or in Colab choose *File → Open notebook → GitHub* and paste this repository.
-2. Edit the **CONFIG** cell (tickers, weights, thresholds).
+2. Edit the **CONFIG** cell (tickers, weights, thresholds), or set `holdings_source = "fidelity_csv"` to import your real positions (see below).
 3. *Runtime → Run all.* The first run downloads the model (about 1 GB). Expect 3 to 8 minutes on CPU.
 4. To keep the snapshot history between sessions, set `save_to_google_drive=True`.
+
+## Using your Fidelity positions
+1. On Fidelity.com, open **Positions** (all accounts or one), and use **Download** to save the CSV.
+2. In CONFIG set `"holdings_source": "fidelity_csv"`. Run the notebook and pick the file when the upload button appears in Step 1b.
+3. Check the holdings table it prints. Anything marked **LEFT OUT** (individual bonds/CDs by CUSIP, options, symbols Yahoo can't find) can be included by adding a stand-in fund to `CONFIG["fidelity"]["proxies"]`, e.g. `{"912797XX1": "SHV"}`.
+
+Details:
+* The same holding in several accounts is merged.
+* Money-market and cash positions (SPAXX, FDRXX, …) count as zero-risk cash, and so does "Pending Activity" by default.
+* `accounts` limits the import to some accounts, by name or by the last 4 digits of the account number.
+* `min_weight` drops tiny positions.
+
+Privacy: the account-number column is dropped as soon as the file is read and is never displayed or saved. By default the uploaded file is deleted from the Colab session after reading. Only ticker symbols leave the notebook, to download prices.
 
 ## What the notebook does
 | Step | What you get |
 |---|---|
+| 1b | Holdings from CONFIG or a Fidelity positions CSV |
 | 2 | Daily adjusted closes (yfinance), log returns, and 20-day annualized realized volatility, for each holding and for the portfolio (daily-rebalanced to target weights) |
 | 4 | TimesFM volatility forecast for the next 20 trading days, as a 10/50/90% band |
 | 5 | TimesFM price range, 10/50/90% |
