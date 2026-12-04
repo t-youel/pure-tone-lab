@@ -1,0 +1,41 @@
+# Portfolio Risk Tracker (prototype)
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/t-youel/pure-tone-lab/blob/claude/epic-newton-lbzein/portfolio-risk-tracker/portfolio_risk_tracker.ipynb)
+
+A Google Colab notebook that describes in plain English where a portfolio's risk is rising or falling, which holdings drive it, and how wide the range of likely outcomes is. It uses Google's open-source **TimesFM 2.5** model (`google/timesfm-2.5-200m-pytorch`, Apache-2.0) and checks it honestly against simple baselines. Everything runs free in Colab, on CPU or the free GPU.
+
+> For research and risk awareness only. This is not investment or trading advice.
+
+## Run it
+1. Click the badge above, or in Colab choose *File → Open notebook → GitHub* and paste this repository.
+2. Edit the **CONFIG** cell (tickers, weights, thresholds).
+3. *Runtime → Run all.* The first run downloads the model (about 1 GB). Expect 3 to 8 minutes on CPU.
+4. To keep the snapshot history between sessions, set `save_to_google_drive=True`.
+
+## What the notebook does
+| Step | What you get |
+|---|---|
+| 2 | Daily adjusted closes (yfinance), log returns, and 20-day annualized realized volatility, for each holding and for the portfolio (daily-rebalanced to target weights) |
+| 4 | TimesFM volatility forecast for the next 20 trading days, as a 10/50/90% band |
+| 5 | TimesFM price range, 10/50/90% |
+| 6 | Portfolio value range and 1-month 5% VaR, three ways: from forecast volatility, from the forecast value band, and historical |
+| 7 | **Honesty check**: walk-forward backtest at every month-end over the last 2 years, comparing TimesFM with naive (last value) and historical-average volatility. Reports MAE and the 10–90% band hit-rate, then gives a plain-English verdict. If TimesFM does not clearly win, the notebook uses the best baseline from that point on |
+| 8 | Risk contribution: share of risk vs share of money |
+| 9 | Correlation heatmap, change vs normal, and a rolling average correlation. Flags when holdings start moving together |
+| 10 | Current and worst drawdown per holding and for the portfolio |
+| 11 | Traffic-light alert table (volatility, VaR, correlation, drawdown), with thresholds set in CONFIG |
+| 12 | Dated CSV snapshot each run, plus charts of how the metrics change across snapshots |
+| 13 | One-screen **Risk Summary**: overall level, top 3 drivers, alerts, and what changed since the last snapshot |
+
+## Snapshot format
+Each run writes `risk_snapshot_YYYY-MM-DD.csv` in long format: `run_date, as_of, entity, metric, value`. Alert levels are stored as 0 = green, 1 = yellow, 2 = red. The long format means new metrics can be added later without breaking old files.
+
+## Next step: from notebook to a simple app
+The notebook already separates configuration, reusable functions and short "run" lines. The plan is to lift the functions out without rewriting them.
+
+1. **Package the logic (about 1 day).** Move the functions into a small Python package (`risk_tracker/`), with modules for `data.py`, `forecast.py` (TimesFM and baselines), `backtest.py`, `risk.py` (contribution, correlation, drawdown, VaR), `alerts.py`, `snapshots.py` and `report.py`. Move CONFIG into a `config.yaml`. Add a CLI entry point, `python -m risk_tracker run --config config.yaml`, that writes the snapshot plus an HTML/PNG report. The notebook then just imports the package. Add unit tests on synthetic prices, like the offline test used to check this notebook.
+2. **Store history properly (about half a day).** Write the snapshots to a small database instead of loose CSVs: SQLite or DuckDB in a cloud bucket, or a Google Sheet for the simplest setup. Keep one row per (run_date, entity, metric).
+3. **Run it on a schedule (about half a day).** Use a free **GitHub Actions** cron job (for example Mondays at 07:00) that installs the package, runs the CLI on CPU and commits or uploads the snapshot. TimesFM on CPU takes a few minutes, which fits the free tier. Cache the Hugging Face model between runs. Google Cloud Run Jobs with Cloud Scheduler is an alternative if you want it inside Google Cloud.
+4. **Email the weekly summary (about half a day).** Render the Risk Summary as HTML with two or three inline charts. Send it with an email API (SendGrid, Mailgun or Resend have free tiers) or Gmail SMTP with an app password. Store the keys as repository secrets. Send immediately, outside the weekly schedule, if any alert turns 🔴.
+5. **Web dashboard (1–2 days).** A **Streamlit** app (free on Streamlit Community Cloud) that reads the snapshot store. It would show the current traffic lights, the forecast charts, the risk-contribution bars and a history tab. A config editor lets you try different weights or thresholds without touching code. The dashboard only *reads* results, so it stays fast and never runs the model on page load.
+6. **Hardening before you rely on it.** Add data-quality checks (stale prices, gaps), keep a log of model and package versions per run, re-run the honesty check every run and record the verdict with each snapshot (already stored as `vol_model_is_timesfm`), and add an optional second data source in case Yahoo Finance changes.
