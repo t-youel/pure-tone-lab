@@ -45,6 +45,16 @@ Privacy: the account-number column is dropped as soon as the file is read and is
 | 12 | Dated CSV snapshot each run, plus charts of how the metrics change across snapshots |
 | 13 | One-screen **Risk Summary**: overall level, top 3 drivers, alerts, and what changed since the last snapshot |
 
+## Weekly runs without a new export
+Set `save_positions=True` once, when importing a Fidelity export. The notebook saves the positions (shares and values, never account numbers) to `positions_file`. Later runs can use `holdings_source = "positions_file"`:
+* holdings with a Yahoo price are revalued as **shares × latest price**;
+* holdings listed in `revalue.with_stand_in` (e.g. an index annuity subaccount) **move with their stand-in** since the export date;
+* everything else (cash, private funds with no daily price) **keeps its exported value**.
+
+You'll get a warning once the export is older than `max_export_age_days`. Download a fresh export after trades.
+
+Other options: stand-ins can be **blends** (`{"ABCDX": {"BIZD": 0.5, "BKLN": 0.5}}`), `thresholds_portfolio` sets different alert levels for the portfolio as a whole, and the **concentration** check flags any one holding or group above a share of the money.
+
 ## Snapshot format
 Each run writes `risk_snapshot_YYYY-MM-DD.csv` in long format: `run_date, as_of, entity, metric, value`. Alert levels are stored as 0 = green, 1 = yellow, 2 = red. The long format means new metrics can be added later without breaking old files.
 
