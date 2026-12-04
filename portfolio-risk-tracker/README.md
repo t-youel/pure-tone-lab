@@ -15,7 +15,8 @@ A Google Colab notebook that describes in plain English where a portfolio's risk
 ## Using your Fidelity positions
 1. On Fidelity.com, open **Positions** (all accounts or one), and use **Download** to save the CSV.
 2. In CONFIG set `"holdings_source": "fidelity_csv"`. Run the notebook and pick the file when the upload button appears in Step 1b.
-3. Check the holdings table it prints. Anything marked **LEFT OUT** (individual bonds/CDs by CUSIP, options, symbols Yahoo can't find) can be included by adding a stand-in fund to `CONFIG["fidelity"]["proxies"]`, e.g. `{"912797XX1": "SHV"}`.
+3. For **private-market funds** (interval funds, non-traded REITs/BDCs, tender-offer funds), map each one to a market-priced stand-in in `proxies`, e.g. private equity → `PSP`, private credit → `BIZD`, real estate → `VNQ`. Name the groups with `stand_in_labels`, e.g. `{"PSP": "Private equity"}`. Their reported prices are smoothed and would understate risk; Step 10b shows by how much.
+4. Check the holdings table it prints. Anything marked **LEFT OUT** (individual bonds/CDs by CUSIP, options, symbols Yahoo can't find) can be included by adding a stand-in fund to `CONFIG["fidelity"]["proxies"]`, e.g. `{"912797XX1": "SHV"}`.
 
 Details:
 * The same holding in several accounts is merged.
@@ -37,6 +38,8 @@ Privacy: the account-number column is dropped as soon as the file is read and is
 | 8 | Risk contribution: share of risk vs share of money |
 | 9 | Correlation heatmap, change vs normal, and a rolling average correlation. Flags when holdings start moving together |
 | 10 | Current and worst drawdown per holding and for the portfolio |
+| 10b | **Smoothing check** for private-market funds: compares the fund's reported (appraisal-based) price with its market-priced stand-in, including a de-smoothed volatility estimate |
+| 10c | **Liquidity**: the share of the money that can be reached daily, versus periodic or limited withdrawals. Real fund terms go in `CONFIG["liquidity"]["overrides"]` |
 | 11 | Traffic-light alert table (volatility, VaR, correlation, drawdown), with thresholds set in CONFIG |
 | 12 | Dated CSV snapshot each run, plus charts of how the metrics change across snapshots |
 | 13 | One-screen **Risk Summary**: overall level, top 3 drivers, alerts, and what changed since the last snapshot |
