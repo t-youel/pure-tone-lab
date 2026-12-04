@@ -13,12 +13,13 @@ A Google Colab notebook that describes in plain English where a portfolio's risk
 4. To keep the snapshot history between sessions, set `save_to_google_drive=True`.
 
 ## Using your Fidelity positions
-1. On Fidelity.com, open **Positions** (all accounts or one), and use **Download** to save the CSV.
+1. On Fidelity.com, open **Positions** (all accounts or one), and use **Download** to save the CSV. If you have several exports, select them all at once in the upload, or give a list of paths in `csv_path`.
 2. In CONFIG set `"holdings_source": "fidelity_csv"`. Run the notebook and pick the file when the upload button appears in Step 1b.
 3. For **private-market funds** (interval funds, non-traded REITs/BDCs, tender-offer funds), map each one to a market-priced stand-in in `proxies`, e.g. private equity → `PSP`, private credit → `BIZD`, real estate → `VNQ`. Name the groups with `stand_in_labels`, e.g. `{"PSP": "Private equity"}`. Their reported prices are smoothed and would understate risk; Step 10b shows by how much.
 4. Check the holdings table it prints. Anything marked **LEFT OUT** (individual bonds/CDs by CUSIP, options, symbols Yahoo can't find) can be included by adding a stand-in fund to `CONFIG["fidelity"]["proxies"]`, e.g. `{"912797XX1": "SHV"}`.
 
 Details:
+* **Groups** (`CONFIG["groups"]`) combine holdings into sleeves, e.g. `{"AI & semis": ["SOXX", "AIQ"]}`. Each sleeve is measured from its members' own prices, weighted by value, and a member joins when it starts trading. `small_holdings` sweeps positions below a share (e.g. 1%) into a group, so a portfolio with 100+ positions stays readable.
 * The same holding in several accounts is merged.
 * Money-market and cash positions (SPAXX, FDRXX, …) count as zero-risk cash, and so does "Pending Activity" by default.
 * `accounts` limits the import to some accounts, by name or by the last 4 digits of the account number.
